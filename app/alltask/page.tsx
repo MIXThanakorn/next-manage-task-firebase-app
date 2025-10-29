@@ -99,7 +99,7 @@ export default function Page() {
       <div className="flex justify-end">
         <Link
           href="/addtask"
-          className="mt-7 bg-blue-500 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded"
+          className="mt-7 bg-blue-500 hover:bg-blue-700 transition-all duration-300 text-white font-bold py-3 px-4 rounded"
         >
           เพิ่มงาน
         </Link>
@@ -149,16 +149,16 @@ export default function Page() {
                 <td className="border border-black p-2">
                   {new Date(task.update_at).toLocaleString()}
                 </td>
-                <td className="border border-black p-2">
+                <td className="border border-black p-2 flex justify-center">
                   <Link
                     href={`/edittask/${task.id}`}
-                    className="mr-2 bg-amber-400 hover:bg-amber-700 text-white font-bold py-3 px-4 rounded"
+                    className="mr-2 bg-amber-400 hover:bg-amber-700 transition-all duration-300 text-white font-bold py-2 px-3 rounded"
                   >
                     แก้ไข
                   </Link>
                   <button
                     onClick={() => handleDelete(task)}
-                    className="bg-red-400 hover:bg-red-700 text-white font-bold py-3 px-4 rounded cursor-pointer"
+                    className="bg-red-400 hover:bg-red-700 transition-all duration-300 text-white font-bold py-2 px-3 rounded cursor-pointer"
                   >
                     ลบ
                   </button>
@@ -172,7 +172,7 @@ export default function Page() {
       <div className="flex justify-center mt-10">
         <Link
           href="/"
-          className="mt-7 bg-blue-500 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded cursor-pointer"
+          className="mt-7 bg-blue-500 hover:bg-blue-700 transition-all duration-300 text-white font-bold py-3 px-4 rounded cursor-pointer"
         >
           Go Home Page
         </Link>

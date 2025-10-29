@@ -4,15 +4,18 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useParams } from "next/navigation";
+import { doc, getDoc, updateDoc } from "firebase/firestore";
+import { firebasedb } from "@/lib/firebaseConfig";
 import logo from "../../../assets/logo.png";
+import { supabase } from "@/lib/supabaseClient";
 
 type Task = {
   id: string;
   title: string;
   detail: string;
-  is_complete: boolean;
+  iscompleted: boolean;
   image_url: string;
-  create_at: string;
+  created_at: string;
   update_at: string;
 };
 
@@ -32,7 +35,35 @@ export default function EditTaskPage() {
   const [newImagePreview, setNewImagePreview] = useState<string>("");
 
   useEffect(() => {
-    async function fetchTask() {}
+    async function fetchTask() {
+      try {
+        if (!taskId) {
+          alert("ไม่พบ Task ID");
+          router.push("/alltask");
+          return;
+        }
+
+        const taskRef = doc(firebasedb, "task", taskId);
+        const taskSnap = await getDoc(taskRef);
+
+        if (taskSnap.exists()) {
+          const taskData = taskSnap.data() as Task;
+          setTitle(taskData.title || "");
+          setDetail(taskData.detail || "");
+          setIsComplete(taskData.iscompleted || false);
+          setImageUrl(taskData.image_url || "");
+          setOriginalImageUrl(taskData.image_url || "");
+        } else {
+          alert("ไม่พบข้อมูลงาน");
+          router.push("/alltask");
+        }
+      } catch (error) {
+        console.error("Error fetching task:", error);
+        alert("เกิดข้อผิดพลาดในการโหลดข้อมูล");
+      } finally {
+        setLoading(false);
+      }
+    }
     fetchTask();
   }, [taskId, router]);
 
@@ -59,12 +90,34 @@ export default function EditTaskPage() {
     if (!confirmDelete) return;
 
     try {
+      // Extract filename from Supabase URL
       const urlParts = originalImageUrl.split("/");
       const fileName = urlParts[urlParts.length - 1];
+
+      // Delete from Supabase Storage
+      const { error: deleteError } = await supabase.storage
+        .from("task_bk")
+        .remove([fileName]);
+
+      if (deleteError) {
+        console.error("Error deleting from storage:", deleteError);
+        alert("เกิดข้อผิดพลาดในการลบรูปภาพ: " + deleteError.message);
+        return;
+      }
+
+      // Update Firebase Firestore (not Supabase table)
+      const taskRef = doc(firebasedb, "task", taskId);
+      await updateDoc(taskRef, {
+        image_url: "",
+        update_at: new Date().toISOString(),
+      });
+
+      alert("ลบรูปภาพเรียบร้อยแล้ว");
+      setImageUrl("");
+      setOriginalImageUrl("");
     } catch (error) {
-      console.error("Error deleting old image:", error);
-      alert("เกิดข้อผิดพลาดในการลบรูปภาพเก่า");
-      return;
+      console.error("Unexpected error:", error);
+      alert("เกิดข้อผิดพลาดที่ไม่คาดคิด");
     }
   };
 
@@ -75,6 +128,66 @@ export default function EditTaskPage() {
       return;
     }
     setIsSubmitting(true);
+
+    try {
+      let finalImageUrl = imageUrl;
+
+      // Upload new image if selected
+      if (newImageFile) {
+        const timestamp = Date.now();
+        const fileName = `${timestamp}_${newImageFile.name}`;
+
+        // Upload to Supabase Storage
+        const { data: uploadData, error: uploadError } = await supabase.storage
+          .from("task_bk")
+          .upload(fileName, newImageFile, {
+            cacheControl: "3600",
+            upsert: false,
+          });
+
+        if (uploadError) {
+          throw new Error("Failed to upload image: " + uploadError.message);
+        }
+
+        // Get public URL from Supabase
+        const { data: urlData } = supabase.storage
+          .from("task_bk")
+          .getPublicUrl(fileName);
+
+        finalImageUrl = urlData.publicUrl;
+
+        // Delete old image if exists and different from new one
+        if (originalImageUrl && originalImageUrl !== finalImageUrl) {
+          try {
+            const urlParts = originalImageUrl.split("/");
+            const oldFileName = urlParts[urlParts.length - 1];
+
+            await supabase.storage.from("task_bk").remove([oldFileName]);
+          } catch (error) {
+            console.error("Error deleting old image:", error);
+            // Continue even if delete fails
+          }
+        }
+      }
+
+      // Update task in Firebase Firestore
+      const taskRef = doc(firebasedb, "task", taskId);
+      await updateDoc(taskRef, {
+        title: title,
+        detail: detail,
+        iscompleted: isComplete,
+        image_url: finalImageUrl,
+        update_at: new Date().toISOString(),
+      });
+
+      alert("บันทึกการแก้ไขสำเร็จ");
+      router.push("/alltask");
+    } catch (error) {
+      console.error("Error updating task:", error);
+      alert("เกิดข้อผิดพลาดในการบันทึกข้อมูล: " + (error as Error).message);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   if (loading) {
